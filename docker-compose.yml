@@ -1,0 +1,16 @@
+# Local development database only. Production uses a managed database (e.g. Neon).
+#   docker compose up -d
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: iris
+      POSTGRES_PASSWORD: iris_local_dev
+      POSTGRES_DB: irisshop
+    ports:
+      - "127.0.0.1:5432:5432" # bound to localhost only
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+/* Palette taken from the I.S Nails logo: blush pink, lavender iris, gold */
+@theme {
+  --font-sans: var(--font-rubik), ui-sans-serif, system-ui, sans-serif;
+  --color-ink: #3d2b35;
+  --color-muted: #75606b;
+  --color-line: #efd8dd;
+  --color-cream: #fdf7f8;
+  --color-sand: #f9e7eb;
+  --color-blush: #fae1e3;
+  --color-brand: #8e5a9e;
+  --color-brand-dark: #6f4380;
+  --color-gold: #9a7429;
+  --color-sale: #b42346;
+  --color-ok: #067647;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-blush);
+  color: var(--color-ink);
+}
+
+/* The logo artwork as the page background. A fixed layer (not background-attachment: fixed,
+   which iOS ignores) with a soft veil so text stays readable. */
+.site-bg::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(rgb(250 225 227 / 0.35), rgb(250 225 227 / 0.35)),
+    url("/brand/background.webp") center / cover no-repeat;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-bg::before {
+    background: var(--color-blush);
+  }
+}
+
+/* Visible keyboard focus for accessibility */
+:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+@utility container-page {
+  @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+}
+@utility btn {
+  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-ink text-white hover:bg-black;
+}
+@utility btn-brand {
+  @apply btn bg-brand text-white hover:bg-brand-dark;
+}
+@utility btn-outline {
+  @apply btn border border-line bg-white text-ink hover:bg-sand;
+}
+@utility btn-danger {
+  @apply btn border border-red-200 bg-white text-sale hover:bg-red-50;
+}
+@utility input {
+  @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-sm outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20 aria-[invalid=true]:border-sale;
+}
+@utility label {
+  @apply mb-1 block text-sm font-medium;
+}
+@utility card {
+  @apply rounded-xl border border-line bg-white;
+}
+/* Translucent "paper" panel that floats over the background artwork */
+@utility surface {
+  @apply bg-cream/92 shadow-[0_8px_40px_-12px_rgb(61_43_53/0.25)] backdrop-blur-sm;
+}
+
+@layer components {
+  .prose-text p {
+    @apply mb-4 leading-7;
+  }
+  .prose-text h2 {
+    @apply mt-8 mb-2 text-lg font-semibold;
+  }
+  .prose-text ul {
+    @apply mb-4 list-disc ps-6 leading-7;
+  }
+}

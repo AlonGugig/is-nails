@@ -1,0 +1,248 @@
+// Database schema for Iris Shop.
+// Money is stored as INTEGER AGOROT (1 ₪ = 100 agorot) to avoid floating point errors.
+// Prices are VAT-inclusive, as required for consumer prices in Israel.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum ShippingMethod {
+  DELIVERY
+  PICKUP
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+}
+
+model User {
+  id              String               @id @default(cuid())
+  email           String               @unique
+  name            String
+  phone           String?
+  passwordHash    String
+  role            Role                 @default(CUSTOMER)
+  // Two-factor authentication (TOTP). The secret is stored encrypted (AES-256-GCM with APP_SECRET).
+  totpSecret      String?
+  totpEnabled     Boolean              @default(false)
+  totpLastStep    Int? // last accepted 30s time-step → a code can't be used twice
+  loginChallenges LoginChallenge[]
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  sessions        Session[]
+  orders          Order[]
+  passwordResets  PasswordResetToken[]
+}
+
+// Second login step for accounts with two-factor authentication.
+model LoginChallenge {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  next      String?
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Only a SHA-256 hash of the session token is stored. A leaked DB does not leak sessions.
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Category {
+  id            String     @id @default(cuid())
+  slug          String     @unique
+  nameHe        String
+  nameEn        String
+  descriptionHe String     @default("")
+  descriptionEn String     @default("")
+  nameEs        String     @default("")
+  nameRu        String     @default("")
+  descriptionEs String     @default("")
+  descriptionRu String     @default("")
+  image         String?
+  sortOrder     Int        @default(0)
+  isActive      Boolean    @default(true)
+  parentId      String?
+  parent        Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children      Category[] @relation("CategoryTree")
+  products      Product[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model Product {
+  id            String         @id @default(cuid())
+  slug          String         @unique
+  nameHe        String
+  nameEn        String
+  descriptionHe String         @default("")
+  descriptionEn String         @default("")
+  nameEs        String         @default("")
+  nameRu        String         @default("")
+  descriptionEs String         @default("")
+  descriptionRu String         @default("")
+  weightGrams   Int            @default(100) // used to calculate postage
+  price         Int // agorot, VAT included
+  salePrice     Int?
+  stock         Int            @default(0)
+  sku           String?        @unique
+  isActive      Boolean        @default(true)
+  isFeatured    Boolean        @default(false)
+  categoryId    String?
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  images        ProductImage[]
+  orderItems    OrderItem[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([categoryId])
+  @@index([isActive, createdAt])
+}
+
+model ProductImage {
+  id        String  @id @default(cuid())
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  sortOrder Int     @default(0)
+
+  @@index([productId])
+}
+
+model Order {
+  id              String         @id @default(cuid())
+  number          Int            @unique @default(autoincrement())
+  // Random secret so a guest can view their own order confirmation page without logging in.
+  accessToken     String         @unique
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  status          OrderStatus    @default(PENDING)
+  email           String
+  customerName    String
+  phone           String
+  shippingMethod  ShippingMethod
+  address         String?
+  city            String?
+  zip             String?
+  region          String? // state / province (international)
+  country         String         @default("IL") // ISO 3166-1 alpha-2
+  shippingService String? // see src/lib/shipping.ts
+  weightGrams     Int            @default(0)
+  notes           String?
+  locale          String         @default("he")
+  subtotal        Int
+  discount        Int            @default(0)
+  shippingCost    Int
+  total           Int
+  couponCode      String?
+  paymentProvider String
+  paymentRef      String?
+  transactionId   String?
+  paidAt          DateTime?
+  // Stock is reserved when the order is created; set to true once it was given back (cancel/expiry).
+  stockReleased   Boolean        @default(false)
+  trackingNumber  String?
+  adminNotes      String?
+  items           OrderItem[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([email])
+}
+
+model OrderItem {
+  id        String   @id @default(cuid())
+  orderId   String
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String?
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  // Snapshot of name/price at time of purchase
+  nameHe    String
+  nameEn    String
+  unitPrice Int
+  quantity  Int
+
+  @@index([orderId])
+}
+
+model Coupon {
+  id          String     @id @default(cuid())
+  code        String     @unique
+  type        CouponType
+  value       Int // percent (1-100) or agorot
+  minSubtotal Int        @default(0)
+  maxUses     Int?
+  usedCount   Int        @default(0)
+  expiresAt   DateTime?
+  isActive    Boolean    @default(true)
+  createdAt   DateTime   @default(now())
+}
+
+model Setting {
+  key   String @id
+  value String
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  phone     String?
+  message   String
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+// Used for brute-force protection (login, register, contact form, checkout).
+model RateLimit {
+  key     String   @id
+  count   Int
+  resetAt DateTime
+}
