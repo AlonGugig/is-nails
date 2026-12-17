@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Rubik } from "next/font/google";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { Analytics } from "@vercel/analytics/next";
 import { I18nProvider } from "@/components/I18nProvider";
 import { CartProvider } from "@/components/CartProvider";
 import { getDictionary } from "@/i18n";
@@ -53,6 +54,8 @@ export default async function LocaleLayout({ children, params }: Props) {
         <I18nProvider locale={locale} dict={dict}>
           <CartProvider>{children}</CartProvider>
         </I18nProvider>
+        {/* Vercel Web Analytics: cookieless page-view counts. Same-origin script, allowed by the CSP. */}
+        <Analytics />
       </body>
     </html>
   );
