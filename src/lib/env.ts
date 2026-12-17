@@ -18,6 +18,8 @@ const schema = z.object({
   APP_SECRET: z.string().min(32, "APP_SECRET must be at least 32 characters").optional(),
   // Optional: Geoapify key for the checkout street search (default: free Photon service)
   GEOAPIFY_API_KEY: z.string().optional(),
+  // Optional: Google Cloud Translation key for the admin "Translate from Hebrew" button
+  GOOGLE_TRANSLATE_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().optional(),
   ADMIN_NOTIFY_EMAIL: z.string().optional(),

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState, useTransition } from "react";
 import { useI18n } from "@/components/I18nProvider";
 import { agorotToShekels } from "@/lib/money";
 import { SERVICE_IDS, SERVICE_ZONES, WEIGHT_BRACKETS, type RateTable } from "@/lib/shipping";
@@ -17,6 +18,7 @@ import {
   saveSettings,
   saveShippingRates,
   sendTestEmailAction,
+  translateFromHebrewAction,
   updateOrder,
 } from "./actions";
 
@@ -38,6 +40,52 @@ function MoreLanguages({ values, fields }: { values?: Record<string, string>; fi
         {fields.includes("description") && <Field label={a.descriptionRu} name="descriptionRu" defaultValue={values?.descriptionRu} textarea rows={4} maxLength={10000} dir="ltr" lang="ru" />}
       </div>
     </details>
+  );
+}
+
+const TRANSLATED_FIELDS = ["nameEn", "descriptionEn", "nameEs", "descriptionEs", "nameRu", "descriptionRu"] as const;
+
+/**
+ * "Translate from Hebrew": fills the English/Spanish/Russian name and description from the
+ * Hebrew ones. Only EMPTY fields are filled, so nothing typed by hand is ever overwritten.
+ */
+function TranslateButton() {
+  const { t } = useI18n();
+  const a = t.admin;
+  const [pending, startTransition] = useTransition();
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+
+  function run(btn: HTMLButtonElement) {
+    const form = btn.closest("form");
+    if (!form) return;
+    const el = (n: string) => form.elements.namedItem(n) as HTMLInputElement | HTMLTextAreaElement | null;
+    const empty = TRANSLATED_FIELDS.filter((n) => el(n) && !el(n)!.value.trim());
+    if (!empty.length) return setMsg({ text: a.translateNothing, ok: false });
+    setMsg(null);
+    startTransition(async () => {
+      const r = await translateFromHebrewAction({ nameHe: el("nameHe")?.value ?? "", descriptionHe: el("descriptionHe")?.value ?? "" });
+      if (!r.ok) {
+        const m = { NOT_CONFIGURED: a.translateNotConfigured, EMPTY: a.translateEmpty, RATE_LIMITED: a.translateRateLimited, FAILED: a.translateFailed };
+        return setMsg({ text: m[r.error], ok: false });
+      }
+      let filled = 0;
+      for (const n of empty) {
+        const v = r.values[n];
+        if (v) { el(n)!.value = v; filled++; }
+      }
+      form.querySelectorAll("details").forEach((d) => (d.open = true)); // show the Spanish/Russian fields
+      setMsg({ text: fmt(a.translateDone, { n: filled }), ok: true });
+    });
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+      <button type="button" className="btn-outline" disabled={pending} onClick={(e) => run(e.currentTarget)}>
+        {pending ? a.translating : a.translateBtn}
+      </button>
+      <p className="text-xs text-muted">{a.translateHelp}</p>
+      {msg && <p role="status" className={`w-full text-sm ${msg.ok ? "text-green-700" : "text-red-700"}`}>{msg.text}</p>}
+    </div>
   );
 }
 
@@ -78,6 +126,7 @@ export function ProductForm({ product, categories }: { product?: ProductFormData
               <Field label={t.admin.nameEn} name="nameEn" defaultValue={p?.nameEn} required maxLength={200} error={fe.nameEn} dir="ltr" />
               <Field label={t.admin.descriptionHe} name="descriptionHe" defaultValue={p?.descriptionHe} textarea maxLength={10000} dir="rtl" />
               <Field label={t.admin.descriptionEn} name="descriptionEn" defaultValue={p?.descriptionEn} textarea maxLength={10000} dir="ltr" />
+              <TranslateButton />
               <MoreLanguages fields={["name", "description"]}
                 values={p && { nameEs: p.nameEs, nameRu: p.nameRu, descriptionEs: p.descriptionEs, descriptionRu: p.descriptionRu }} />
             </section>
@@ -147,6 +196,7 @@ export function CategoryForm({ category, parents }: { category?: CategoryFormDat
             <Field label={t.admin.nameEn} name="nameEn" defaultValue={c?.nameEn} required maxLength={100} error={fe.nameEn} dir="ltr" />
             <Field label={t.admin.descriptionHe} name="descriptionHe" defaultValue={c?.descriptionHe} textarea rows={3} maxLength={2000} dir="rtl" />
             <Field label={t.admin.descriptionEn} name="descriptionEn" defaultValue={c?.descriptionEn} textarea rows={3} maxLength={2000} dir="ltr" />
+            <TranslateButton />
             <MoreLanguages fields={["name", "description"]}
               values={c && { nameEs: c.nameEs, nameRu: c.nameRu, descriptionEs: c.descriptionEs, descriptionRu: c.descriptionRu }} />
             <div>
@@ -230,7 +280,6 @@ export function CouponForm() {
 export function SettingsForm({ settings }: { settings: Record<string, string> }) {
   const { t, locale } = useI18n();
   const a = t.admin;
-  const money = (k: string) => agorotToShekels(parseInt(settings[k] || "0", 10) || 0);
   return (
     <ActionForm action={saveSettings} className="space-y-6">
       {(s) => {
@@ -259,20 +308,9 @@ export function SettingsForm({ settings }: { settings: Record<string, string> })
               {f("businessId", a.businessId, { dir: "ltr" })}
               {f("vatPercent", a.vatPercent, { inputMode: "decimal", dir: "ltr" })}
             </section>
-            <section className="card grid gap-4 p-6 sm:grid-cols-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-                <h2 className="font-semibold">{a.sectionShipping}</h2>
-                <Link href={`/${locale}/admin/shipping`} className="text-sm font-medium text-brand underline">{a.editRates}</Link>
-              </div>
-              <Field label={a.freeShippingThreshold} name="freeShippingThreshold" defaultValue={money("freeShippingThreshold")} inputMode="decimal" dir="ltr" error={fe.freeShippingThreshold} />
-              <Field label={a.freeShippingIntlThreshold} name="freeShippingIntlThreshold" defaultValue={money("freeShippingIntlThreshold")} inputMode="decimal" dir="ltr" error={fe.freeShippingIntlThreshold} />
-              {f("packagingGrams", a.packagingGrams, { type: "number", min: 0, max: 5000, dir: "ltr" })}
-              {f("blockedCountries", a.blockedCountries, { dir: "ltr" })}
-              {f("trackingUrl", a.trackingUrl, { dir: "ltr", type: "url" })}
-              {f("pickupAddress", a.pickupAddress)}
-              <div className="flex items-end pb-2">
-                <Checkbox label={a.pickupEnabled} name="pickupEnabled" defaultChecked={settings.pickupEnabled === "true"} />
-              </div>
+            <section className="card flex flex-wrap items-center justify-between gap-2 p-6">
+              <h2 className="font-semibold">{a.sectionShipping}</h2>
+              <Link href={`/${locale}/admin/shipping`} className="text-sm font-medium text-brand underline">{a.editRates}</Link>
             </section>
             <section className="card grid gap-4 p-6 sm:grid-cols-2">
               <h2 className="font-semibold sm:col-span-2">{a.sectionContent}</h2>
@@ -294,15 +332,36 @@ export function SettingsForm({ settings }: { settings: Record<string, string> })
 
 const shekels = (v: number | null | undefined) => (v == null ? "" : agorotToShekels(v));
 
-export function ShippingRatesForm({ rates }: { rates: RateTable }) {
+export function ShippingRatesForm({ rates, settings }: { rates: RateTable; settings: Record<string, string> }) {
   const { t } = useI18n();
   const a = t.admin;
+  const money = (k: string) => agorotToShekels(parseInt(settings[k] || "0", 10) || 0);
+  const [pickup, setPickup] = useState(settings.pickupEnabled === "true");
   return (
     <ActionForm action={saveShippingRates} className="space-y-6">
       {(s) => {
         const fe = s.fieldErrors ?? {};
         return (
           <>
+            <section className="card grid gap-4 p-6 sm:grid-cols-2">
+              <h2 className="font-semibold sm:col-span-2">{a.sectionShipping}</h2>
+              <Field label={a.freeShippingThreshold} name="freeShippingThreshold" defaultValue={money("freeShippingThreshold")} inputMode="decimal" dir="ltr" error={fe.freeShippingThreshold} />
+              <Field label={a.freeShippingIntlThreshold} name="freeShippingIntlThreshold" defaultValue={money("freeShippingIntlThreshold")} inputMode="decimal" dir="ltr" error={fe.freeShippingIntlThreshold} />
+              <Field label={a.packagingGrams} name="packagingGrams" defaultValue={settings.packagingGrams} type="number" min={0} max={5000} dir="ltr" error={fe.packagingGrams} />
+              <Field label={a.blockedCountries} name="blockedCountries" defaultValue={settings.blockedCountries} maxLength={500} dir="ltr" error={fe.blockedCountries} />
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="pickupEnabled" checked={pickup} onChange={(e) => setPickup(e.target.checked)} className="size-4 accent-brand" />
+                  {a.pickupEnabled}
+                </label>
+              </div>
+              {pickup && (
+                <div className="sm:col-span-2">
+                  <Field label={a.pickupAddress} name="pickupAddress" defaultValue={settings.pickupAddress} maxLength={500} required error={fe.pickupAddress} />
+                </div>
+              )}
+              {!pickup && <input type="hidden" name="pickupAddress" value={settings.pickupAddress ?? ""} />}
+            </section>
             {SERVICE_IDS.map((id) => {
               const r = rates[id];
               return (

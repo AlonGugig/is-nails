@@ -17,6 +17,7 @@ import { SERVICE_IDS, SERVICE_ZONES, WEIGHT_BRACKETS, type RateTable } from "@/l
 import { decryptSecret, encryptSecret, generateTotpSecret, verifyTotp } from "@/lib/totp";
 import { env } from "@/lib/env";
 import { rateLimit } from "@/lib/rate-limit";
+import { TRANSLATE_TARGETS, TranslateError, translateFromHebrew, translationAvailable } from "@/lib/translate";
 import { PASSWORD_MIN_LENGTH } from "@/lib/constants";
 import { fieldErrorsFrom, formToObject, idSchema, passwordSchema, slugify, slugSchema, type FormState } from "@/lib/validation";
 import { getDictionary } from "@/i18n";
@@ -327,12 +328,48 @@ export async function deleteMessage(fd: FormData) {
   revalidatePath(`/${localeOf(fd)}/admin/messages`);
 }
 
+// ─── Translation ──────────────────────────────────────────────────────
+
+export type TranslateResult =
+  | { ok: true; values: Partial<Record<"nameEn" | "nameEs" | "nameRu" | "descriptionEn" | "descriptionEs" | "descriptionRu", string>> }
+  | { ok: false; error: "NOT_CONFIGURED" | "EMPTY" | "RATE_LIMITED" | "FAILED" };
+
+/** Translates the Hebrew name/description into English, Spanish and Russian (for the admin forms). */
+export async function translateFromHebrewAction(input: { nameHe: string; descriptionHe: string }): Promise<TranslateResult> {
+  const admin = await requireAdmin();
+  const parsed = z.object({ nameHe: z.string().max(200), descriptionHe: z.string().max(10_000) }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: "FAILED" };
+  const { nameHe, descriptionHe } = parsed.data;
+  if (!nameHe.trim() && !descriptionHe.trim()) return { ok: false, error: "EMPTY" };
+  if (!translationAvailable()) return { ok: false, error: "NOT_CONFIGURED" };
+  if (!(await rateLimit(`translate:${admin.id}`, 60, 3600))) return { ok: false, error: "RATE_LIMITED" };
+
+  try {
+    const [en, es, ru] = await Promise.all(TRANSLATE_TARGETS.map((l) => translateFromHebrew([nameHe, descriptionHe], l)));
+    return {
+      ok: true,
+      values: {
+        nameEn: en[0], descriptionEn: en[1],
+        nameEs: es[0], descriptionEs: es[1],
+        nameRu: ru[0], descriptionRu: ru[1],
+      },
+    };
+  } catch (e) {
+    console.error("[translate]", e instanceof Error ? e.message : e);
+    return { ok: false, error: e instanceof TranslateError && e.code === "NOT_CONFIGURED" ? "NOT_CONFIGURED" : "FAILED" };
+  }
+}
+
 // ─── Settings ─────────────────────────────────────────────────────────
 
 const httpsUrl = z.union([z.literal(""), z.url({ protocol: /^https$/ }).max(300)]);
 const MONEY_KEYS: SettingKey[] = ["freeShippingThreshold", "freeShippingIntlThreshold"];
-// Managed by the shipping-rates page, not by the settings form
-const NOT_IN_SETTINGS_FORM: SettingKey[] = ["shippingRates", "shippingRatesReviewed"];
+// Managed by the shipping page (one place for everything shipping), or not editable in the admin
+// (trackingUrl keeps its default). Skipped here so saving settings never blanks them.
+const SHIPPING_PAGE_KEYS: SettingKey[] = [
+  "freeShippingThreshold", "freeShippingIntlThreshold", "packagingGrams", "blockedCountries", "pickupEnabled", "pickupAddress",
+];
+const NOT_IN_SETTINGS_FORM: SettingKey[] = ["shippingRates", "shippingRatesReviewed", "trackingUrl", ...SHIPPING_PAGE_KEYS];
 
 export async function saveSettings(_prev: FormState, fd: FormData): Promise<FormState> {
   await requireAdmin();
@@ -343,21 +380,11 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
   for (const key of Object.keys(SETTING_DEFAULTS) as SettingKey[]) {
     if (NOT_IN_SETTINGS_FORM.includes(key)) continue;
     let v = String(fd.get(key) ?? "").trim();
-    if (key === "pickupEnabled") v = fd.get(key) === "on" ? "true" : "false";
-    else if (MONEY_KEYS.includes(key)) {
-      const a = shekelsToAgorot(v || "0");
-      if (!Number.isFinite(a) || a < 0 || a > 10_000_000) errors[key] = "invalid";
-      v = String(a);
-    } else if (key === "packagingGrams") {
-      const n = Number(v || "0");
-      if (!Number.isInteger(n) || n < 0 || n > 5000) errors[key] = "invalid";
-    } else if (key === "vatPercent") {
+    if (key === "vatPercent") {
       const n = Number(v);
       if (!Number.isFinite(n) || n < 0 || n > 50) errors[key] = "invalid";
     } else if (key === "instagram" || key === "facebook") {
       if (!httpsUrl.safeParse(v).success) errors[key] = "invalid";
-    } else if (key === "trackingUrl") {
-      if (v && (!v.includes("{tracking}") || !httpsUrl.safeParse(v.replace("{tracking}", "X")).success)) errors[key] = "invalid";
     } else if (key === "whatsapp") {
       v = v.replace(/\D/g, "").slice(0, 15);
     } else if (key === "contactPhone") {
@@ -365,8 +392,6 @@ export async function saveSettings(_prev: FormState, fd: FormData): Promise<Form
     } else if (key === "contactEmail" || key === "notifyEmail") {
       if (v && !z.email().safeParse(v).success) errors[key] = "invalid";
       if (key === "notifyEmail" && !v) errors[key] = "required";
-    } else if (key === "blockedCountries") {
-      v = parseCountryList(v).join(" ");
     } else if (key === "storeName") {
       if (!v) errors[key] = "required";
     }
@@ -419,13 +444,31 @@ export async function saveShippingRates(_prev: FormState, fd: FormData): Promise
       days,
     };
   }
+  // General shipping options (same page, same Save button)
+  const values: Partial<Record<SettingKey, string>> = {};
+  for (const key of SHIPPING_PAGE_KEYS) {
+    let v = String(fd.get(key) ?? "").trim();
+    if (key === "pickupEnabled") v = fd.get(key) === "on" ? "true" : "false";
+    else if (MONEY_KEYS.includes(key)) {
+      const a = shekelsToAgorot(v || "0");
+      if (!Number.isFinite(a) || a < 0 || a > 10_000_000) errors[key] = "invalid";
+      v = String(a);
+    } else if (key === "packagingGrams") {
+      const n = Number(v || "0");
+      if (!Number.isInteger(n) || n < 0 || n > 5000) errors[key] = "invalid";
+    } else if (key === "blockedCountries") {
+      v = parseCountryList(v).join(" ");
+    }
+    values[key] = v.slice(0, 500);
+  }
+  if (values.pickupEnabled === "true" && !values.pickupAddress) errors.pickupAddress = "required";
   if (Object.keys(errors).length) return { error: t.admin.invalid, fieldErrors: errors };
 
   const value = JSON.stringify(rates);
-  await db.$transaction([
-    db.setting.upsert({ where: { key: "shippingRates" }, create: { key: "shippingRates", value }, update: { value } }),
-    db.setting.upsert({ where: { key: "shippingRatesReviewed" }, create: { key: "shippingRatesReviewed", value: "true" }, update: { value: "true" } }),
-  ]);
+  const all: Record<string, string> = { ...values, shippingRates: value, shippingRatesReviewed: "true" };
+  await db.$transaction(
+    Object.entries(all).map(([key, v]) => db.setting.upsert({ where: { key }, create: { key, value: v }, update: { value: v } })),
+  );
   revalidateStore();
   return { ok: true, message: t.admin.saved };
 }

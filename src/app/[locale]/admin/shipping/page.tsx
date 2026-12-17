@@ -18,7 +18,7 @@ export default async function AdminShipping({ params }: { params: Promise<{ loca
           <a href="https://israelpost.co.il/" target="_blank" rel="noopener noreferrer" className="font-medium underline">israelpost.co.il</a>
         </p>
       )}
-      <ShippingRatesForm rates={rates} />
+      <ShippingRatesForm rates={rates} settings={settings} />
     </div>
   );
 }

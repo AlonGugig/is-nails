@@ -25,12 +25,12 @@ export default async function ContactPage({ params }: { params: Promise<{ locale
           <ContactForm />
         </div>
         <aside className="space-y-4">
-          <h2 className="font-semibold">{t.contact.details}</h2>
-          <ul className="space-y-2 text-muted">
-            {s.contactPhone && <li><a href={`tel:${s.contactPhone}`} dir="ltr" className="hover:text-ink">{s.contactPhone}</a></li>}
-            {s.contactEmail && <li><a href={`mailto:${s.contactEmail}`} className="hover:text-ink">{s.contactEmail}</a></li>}
-            {s.contactAddress && <li>{s.contactAddress}</li>}
-          </ul>
+          {(s.contactPhone || s.contactAddress) && (
+            <ul className="space-y-2 text-muted">
+              {s.contactPhone && <li><a href={`tel:${s.contactPhone}`} dir="ltr" className="hover:text-ink">{s.contactPhone}</a></li>}
+              {s.contactAddress && <li>{s.contactAddress}</li>}
+            </ul>
+          )}
           {wa && (
             <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" className="btn inline-flex bg-[#25D366] text-white hover:opacity-90">
               {t.contact.whatsapp}
