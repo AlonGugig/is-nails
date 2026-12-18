@@ -62,6 +62,23 @@ function isUniqueError(e: unknown) {
   return e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
 }
 
+/**
+ * Page address for a new product/category, made from its English name ("Pink Gel" → "pink-gel").
+ * If it's taken, "-2", "-3"… is added. Existing items keep their address when edited, so links never break.
+ */
+async function uniqueSlug(model: "product" | "category", name: string): Promise<string> {
+  const base = slugify(name) || `${model === "product" ? "p" : "c"}-${Date.now().toString(36)}`;
+  const exists = (slug: string) =>
+    model === "product"
+      ? db.product.findUnique({ where: { slug }, select: { id: true } })
+      : db.category.findUnique({ where: { slug }, select: { id: true } });
+  for (let n = 1; n < 50; n++) {
+    const candidate = n === 1 ? base : `${base}-${n}`;
+    if (slugSchema.safeParse(candidate).success && !(await exists(candidate))) return candidate;
+  }
+  return `${base}-${Date.now().toString(36)}`.slice(0, 80);
+}
+
 function revalidateStore() {
   revalidatePath("/", "layout");
 }
@@ -72,7 +89,6 @@ const productSchema = z.object({
   id: idSchema.optional(),
   nameHe: z.string().trim().min(1).max(200),
   nameEn: z.string().trim().min(1).max(200),
-  slug: z.string().trim().max(80).optional(),
   descriptionHe: z.string().max(10_000).optional().default(""),
   descriptionEn: z.string().max(10_000).optional().default(""),
   nameEs: z.string().trim().max(200).optional().default(""),
@@ -97,15 +113,16 @@ export async function saveProduct(_prev: FormState, fd: FormData): Promise<FormS
   if (!parsed.success) return { error: t.admin.invalid, fieldErrors: fieldErrorsFrom(parsed.error) };
   const d = parsed.data;
 
-  const slugInput = d.slug || slugify(d.nameEn) || `p-${Date.now().toString(36)}`;
-  const slug = slugSchema.safeParse(slugInput);
-  if (!slug.success) return { error: t.admin.invalid, fieldErrors: { slug: "invalid" } };
+  const slug = d.id
+    ? (await db.product.findUnique({ where: { id: d.id }, select: { slug: true } }))?.slug
+    : await uniqueSlug("product", d.nameEn);
+  if (!slug) return { error: t.admin.invalid };
   if (d.salePrice != null && d.salePrice >= d.price) return { error: t.admin.invalid, fieldErrors: { salePrice: "invalid" } };
 
   const data = {
     nameHe: d.nameHe,
     nameEn: d.nameEn,
-    slug: slug.data,
+    slug,
     descriptionHe: d.descriptionHe,
     descriptionEn: d.descriptionEn,
     nameEs: d.nameEs,
@@ -139,7 +156,7 @@ export async function saveProduct(_prev: FormState, fd: FormData): Promise<FormS
       }
     });
   } catch (e) {
-    if (isUniqueError(e)) return { error: t.admin.slugTaken, fieldErrors: { slug: "taken", sku: "taken" } };
+    if (isUniqueError(e)) return { error: t.admin.slugTaken, fieldErrors: { sku: "taken" } };
     throw e;
   }
   await Promise.all(removed.map(deleteImage));
@@ -163,7 +180,6 @@ const categorySchema = z.object({
   id: idSchema.optional(),
   nameHe: z.string().trim().min(1).max(100),
   nameEn: z.string().trim().min(1).max(100),
-  slug: z.string().trim().max(80).optional(),
   descriptionHe: z.string().max(2000).optional().default(""),
   descriptionEn: z.string().max(2000).optional().default(""),
   nameEs: z.string().trim().max(100).optional().default(""),
@@ -181,14 +197,16 @@ export async function saveCategory(_prev: FormState, fd: FormData): Promise<Form
   const parsed = categorySchema.safeParse(formToObject(fd));
   if (!parsed.success) return { error: t.admin.invalid, fieldErrors: fieldErrorsFrom(parsed.error) };
   const d = parsed.data;
-  const slug = slugSchema.safeParse(d.slug || slugify(d.nameEn) || `c-${Date.now().toString(36)}`);
-  if (!slug.success) return { error: t.admin.invalid, fieldErrors: { slug: "invalid" } };
+  const slug = d.id
+    ? (await db.category.findUnique({ where: { id: d.id }, select: { slug: true } }))?.slug
+    : await uniqueSlug("category", d.nameEn);
+  if (!slug) return { error: t.admin.invalid };
 
   const image = d.images[0] ?? null;
   const data = {
     nameHe: d.nameHe,
     nameEn: d.nameEn,
-    slug: slug.data,
+    slug,
     descriptionHe: d.descriptionHe,
     descriptionEn: d.descriptionEn,
     nameEs: d.nameEs,
@@ -209,7 +227,7 @@ export async function saveCategory(_prev: FormState, fd: FormData): Promise<Form
       await db.category.create({ data });
     }
   } catch (e) {
-    if (isUniqueError(e)) return { error: t.admin.slugTaken, fieldErrors: { slug: "taken" } };
+    if (isUniqueError(e)) return { error: t.admin.invalid };
     throw e;
   }
   if (oldImage && oldImage !== image) await deleteImage(oldImage);

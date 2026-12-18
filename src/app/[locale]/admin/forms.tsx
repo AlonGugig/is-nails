@@ -147,7 +147,6 @@ export function ProductForm({ product, categories }: { product?: ProductFormData
                 </select>
               </div>
               <Field label={t.admin.sku} name="sku" defaultValue={p?.sku ?? ""} maxLength={64} error={fe.sku} dir="ltr" />
-              <Field label={t.admin.slug} name="slug" defaultValue={p?.slug} maxLength={80} error={fe.slug} hint={t.admin.slugHelp} dir="ltr" />
               <div className="flex flex-col gap-3 sm:col-span-3 sm:flex-row sm:gap-8">
                 <Checkbox label={t.admin.active} name="isActive" defaultChecked={p?.isActive ?? true} />
                 <Checkbox label={t.admin.featured} name="isFeatured" defaultChecked={p?.isFeatured ?? false} />
@@ -199,7 +198,6 @@ export function CategoryForm({ category }: { category?: CategoryFormData }) {
             <MoreLanguages fields={["name", "description"]}
               values={c && { nameEs: c.nameEs, nameRu: c.nameRu, descriptionEs: c.descriptionEs, descriptionRu: c.descriptionRu }} />
             <Field label={t.admin.sortOrder} name="sortOrder" type="number" defaultValue={c?.sortOrder ?? 0} dir="ltr" />
-            <Field label={t.admin.slug} name="slug" defaultValue={c?.slug} maxLength={80} error={fe.slug} hint={t.admin.slugHelp} dir="ltr" />
             <div className="flex items-end pb-2">
               <Checkbox label={t.admin.active} name="isActive" defaultChecked={c?.isActive ?? true} />
             </div>
