@@ -373,8 +373,6 @@ const en: Dict = {
     sku: "SKU (optional)",
     category: "Category",
     noCategory: "No category",
-    parent: "Parent category",
-    noParent: "None (top level)",
     active: "Active (visible in shop)",
     featured: "Featured (shown on home page)",
     images: "Images",

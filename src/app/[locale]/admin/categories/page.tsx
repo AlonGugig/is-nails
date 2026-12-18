@@ -12,10 +12,7 @@ export default async function AdminCategories({ params }: { params: Promise<{ lo
     orderBy: [{ sortOrder: "asc" }, { nameHe: "asc" }],
     include: { _count: { select: { products: true } } },
   });
-  // Parents followed by their sub-categories
-  const ordered = categories
-    .filter((c) => !c.parentId)
-    .flatMap((p) => [p, ...categories.filter((c) => c.parentId === p.id)]);
+  const ordered = categories;
 
   return (
     <div className="space-y-6">
@@ -29,13 +26,13 @@ export default async function AdminCategories({ params }: { params: Promise<{ lo
           <Link
             key={c.id}
             href={`/${locale}/admin/categories/${c.id}`}
-            className={`flex items-center gap-4 p-4 hover:bg-sand/50 ${c.isActive ? "" : "opacity-60"} ${c.parentId ? "ps-12" : ""}`}
+            className={`flex items-center gap-4 p-4 hover:bg-sand/50 ${c.isActive ? "" : "opacity-60"}`}
           >
             <div className="relative size-12 shrink-0 overflow-hidden rounded bg-sand">
               {c.image && <Image src={c.image} alt="" fill sizes="48px" className="object-cover" />}
             </div>
             <div className="flex-1">
-              <p className="font-medium">{c.parentId && "↳ "}{loc(c, "name", locale)}</p>
+              <p className="font-medium">{loc(c, "name", locale)}</p>
               <p className="text-xs text-muted">
                 /{c.slug} · {fmt(t.admin.productsCount, { n: c._count.products })}
                 {!c.isActive && ` · ${t.admin.hidden}`}

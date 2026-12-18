@@ -13,6 +13,8 @@ export function formatPrice(agorot: number, locale: string): string {
 
 /** "12.50" → 1250. Returns NaN for invalid input. */
 export function shekelsToAgorot(value: string | number): number {
+  // An empty string is "no value" (Number("") would silently be 0)
+  if (typeof value === "string" && !value.trim()) return NaN;
   const n = typeof value === "number" ? value : Number(String(value).replace(",", ".").trim());
   if (!Number.isFinite(n)) return NaN;
   return Math.round(n * 100);

@@ -170,7 +170,6 @@ const categorySchema = z.object({
   nameRu: z.string().trim().max(100).optional().default(""),
   descriptionEs: z.string().max(2000).optional().default(""),
   descriptionRu: z.string().max(2000).optional().default(""),
-  parentId: idSchema.optional(),
   sortOrder: z.coerce.number().int().min(-1000).max(1000).default(0),
   isActive: z.string().optional().transform((v) => v === "on"),
   images: imagesSchema,
@@ -184,7 +183,6 @@ export async function saveCategory(_prev: FormState, fd: FormData): Promise<Form
   const d = parsed.data;
   const slug = slugSchema.safeParse(d.slug || slugify(d.nameEn) || `c-${Date.now().toString(36)}`);
   if (!slug.success) return { error: t.admin.invalid, fieldErrors: { slug: "invalid" } };
-  if (d.parentId && d.parentId === d.id) return { error: t.admin.invalid, fieldErrors: { parentId: "invalid" } };
 
   const image = d.images[0] ?? null;
   const data = {
@@ -197,7 +195,7 @@ export async function saveCategory(_prev: FormState, fd: FormData): Promise<Form
     nameRu: d.nameRu,
     descriptionEs: d.descriptionEs,
     descriptionRu: d.descriptionRu,
-    parentId: d.parentId || null,
+    parentId: null, // single-level categories
     sortOrder: d.sortOrder,
     isActive: d.isActive,
     image,

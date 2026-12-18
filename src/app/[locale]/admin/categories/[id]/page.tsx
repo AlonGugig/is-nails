@@ -11,10 +11,7 @@ export default async function EditCategory({ params }: { params: Promise<{ local
   const locale = await adminLocale(params);
   const { id } = await params;
   const t = getDictionary(locale);
-  const [c, parents] = await Promise.all([
-    db.category.findUnique({ where: { id: id.slice(0, 40) } }),
-    db.category.findMany({ where: { parentId: null }, select: { id: true, nameHe: true, nameEn: true, parentId: true } }),
-  ]);
+  const c = await db.category.findUnique({ where: { id: id.slice(0, 40) } });
   if (!c) notFound();
   return (
     <div className="max-w-3xl space-y-6">
@@ -28,7 +25,6 @@ export default async function EditCategory({ params }: { params: Promise<{ local
         </form>
       </div>
       <CategoryForm
-        parents={parents}
         category={{
           id: c.id,
           nameHe: c.nameHe,
@@ -40,7 +36,6 @@ export default async function EditCategory({ params }: { params: Promise<{ local
           slug: c.slug,
           descriptionHe: c.descriptionHe,
           descriptionEn: c.descriptionEn,
-          parentId: c.parentId,
           sortOrder: c.sortOrder,
           isActive: c.isActive,
           image: c.image,

@@ -34,11 +34,10 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
   const categories = await db.category.findMany({
     where: { isActive: true },
     orderBy: [{ sortOrder: "asc" }, { nameHe: "asc" }],
-    select: { id: true, slug: true, nameHe: true, nameEn: true, nameEs: true, nameRu: true, parentId: true },
+    select: { id: true, slug: true, nameHe: true, nameEn: true, nameEs: true, nameRu: true },
   });
   const current = categories.find((c) => c.slug === categorySlug);
-  // Include products of sub-categories too
-  const categoryIds = current ? [current.id, ...categories.filter((c) => c.parentId === current.id).map((c) => c.id)] : undefined;
+  const categoryIds = current ? [current.id] : undefined;
 
   const where: Prisma.ProductWhereInput = {
     isActive: true,
@@ -90,7 +89,7 @@ export default async function ShopPage({ params, searchParams }: { params: Promi
         <Link href={`/${locale}/shop`} className={`rounded-full border px-4 py-1.5 text-sm ${!current ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-sand"}`}>
           {t.common.all}
         </Link>
-        {categories.filter((c) => !c.parentId).map((c) => (
+        {categories.map((c) => (
           <Link
             key={c.id}
             href={`/${locale}/shop?category=${c.slug}`}

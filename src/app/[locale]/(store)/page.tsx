@@ -16,7 +16,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
   const [featured, newest, categories, settings] = await Promise.all([
     db.product.findMany({ where: { isActive: true, isFeatured: true }, select: cardProductSelect, orderBy: { updatedAt: "desc" }, take: 8 }),
     db.product.findMany({ where: { isActive: true }, select: cardProductSelect, orderBy: { createdAt: "desc" }, take: 8 }),
-    db.category.findMany({ where: { isActive: true, parentId: null }, orderBy: [{ sortOrder: "asc" }, { nameHe: "asc" }], take: 8 }),
+    db.category.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { nameHe: "asc" }], take: 8 }),
     getSettings(),
   ]);
   const cfg = shippingConfig(settings);

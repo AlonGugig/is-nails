@@ -176,14 +176,13 @@ export type CategoryFormData = {
   descriptionEn: string;
   descriptionEs: string;
   descriptionRu: string;
-  parentId: string | null;
   sortOrder: number;
   isActive: boolean;
   image: string | null;
 };
 
-export function CategoryForm({ category, parents }: { category?: CategoryFormData; parents: CategoryOption[] }) {
-  const { t, locale } = useI18n();
+export function CategoryForm({ category }: { category?: CategoryFormData }) {
+  const { t } = useI18n();
   const c = category;
   return (
     <ActionForm action={saveCategory}>
@@ -199,15 +198,6 @@ export function CategoryForm({ category, parents }: { category?: CategoryFormDat
             <TranslateButton />
             <MoreLanguages fields={["name", "description"]}
               values={c && { nameEs: c.nameEs, nameRu: c.nameRu, descriptionEs: c.descriptionEs, descriptionRu: c.descriptionRu }} />
-            <div>
-              <label htmlFor="parentId" className="label">{t.admin.parent}</label>
-              <select id="parentId" name="parentId" defaultValue={c?.parentId ?? ""} className="input" aria-invalid={!!fe.parentId}>
-                <option value="">{t.admin.noParent}</option>
-                {parents.filter((x) => x.id !== c?.id && !x.parentId).map((x) => (
-                  <option key={x.id} value={x.id}>{locale === "he" ? x.nameHe : x.nameEn}</option>
-                ))}
-              </select>
-            </div>
             <Field label={t.admin.sortOrder} name="sortOrder" type="number" defaultValue={c?.sortOrder ?? 0} dir="ltr" />
             <Field label={t.admin.slug} name="slug" defaultValue={c?.slug} maxLength={80} error={fe.slug} hint={t.admin.slugHelp} dir="ltr" />
             <div className="flex items-end pb-2">
